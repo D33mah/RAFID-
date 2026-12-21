@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pipe Leak Digital Twin</title>
+  <style>
+    :root {
+      --bg: #0f1318; --card: #171d26; --text: #e8eef5; --muted: #9fb0c3;
+      --border: #283242; --danger: #e5534b; --warn: #e09f3e; --ok: #3fb950; --info: #58a6ff;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .wrap { max-width: 1020px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .badge { padding: 6px 12px; border-radius: 999px; font-size: 13px; border: 1px solid var(--border); background: var(--card); }
+    .pulse-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      background: #121821; border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;
+    }
+    .pulse-bar.flash-ok { border-color: var(--ok); background: rgba(63,185,80,0.14); }
+    .pulse-bar.flash-rej { border-color: var(--warn); background: rgba(224,159,62,0.14); }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--muted); margin-left: 8px; }
+    .dot.ok { background: var(--ok); }
+    .dot.rej { background: var(--warn); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .stat { background: #11161d; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .stat .k { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+    .stat .v { font-size: 19px; font-weight: 700; }
+    .stat .sub { color: var(--muted); font-size: 11px; margin-top: 4px; }
+    .note {
+      margin-top: 12px; padding: 10px 14px; border-radius: 10px;
+      background: rgba(224,159,62,0.12); border: 1px solid rgba(224,159,62,0.35); color: #f3d08a; font-size: 13px;
+    }
+    svg { width: 100%; height: auto; display: block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h2 style="margin:0 0 4px 0;">التوأمة الرقمية للأنبوب (Real-Time Zone Twin)</h2>
+        <div style="color:var(--muted); font-size:13px;">يسار: 20cm • الوسط: 14cm • يمين: 5cm (قريب من A)</div>
+      </div>
+      <div class="badge" id="modeBadge">الوضع: -</div>
+    </div>
+
+    <div class="pulse-bar" id="pulseBar">
+      <div style="font-size:14px;"><span class="dot" id="pulseDot"></span><strong id="pulseText">بانتظار أول نقرة...</strong></div>
+      <div style="color:var(--muted); font-size:13px;" id="countersText">مستلمة: 0 | مقبولة: 0 | مرفوضة: 0</div>
+    </div>
+
+    <div class="card">
+      <svg viewBox="0 0 860 220" aria-label="Pipe Digital Twin">
+        <rect x="45" y="65" width="22" height="90" rx="4" fill="#2a3546" />
+        <rect x="793" y="65" width="22" height="90" rx="4" fill="#2a3546" />
+        <rect x="67" y="76" width="726" height="68" rx="10" fill="#202a38" stroke="#475870" stroke-width="2" />
+
+        <!-- يسار: 20cm -->
+        <rect id="zone20" x="70" y="79" width="220" height="62" rx="6" fill="transparent" opacity="0.55" />
+        <!-- الوسط: 14cm -->
+        <rect id="zone14" x="325" y="79" width="210" height="62" rx="6" fill="transparent" opacity="0.55" />
+        <!-- يمين: 5cm (قريب من A) -->
+        <rect id="zone5" x="570" y="79" width="220" height="62" rx="6" fill="transparent" opacity="0.55" />
+
+        <g id="marker" transform="translate(430, 110)" style="display:none;">
+          <circle r="14" fill="#e5534b" fill-opacity="0.28" stroke="#e5534b" stroke-width="2.5" />
+          <circle r="5" fill="#e5534b" />
+        </g>
+
+        <rect x="650" y="42" width="78" height="26" rx="5" fill="#1d3557" stroke="#58a6ff" />
+        <text x="689" y="60" text-anchor="middle" fill="#dcebff" font-size="12">Sensor A</text>
+
+        <rect x="132" y="42" width="78" height="26" rx="5" fill="#1d3557" stroke="#58a6ff" />
+        <text x="171" y="60" text-anchor="middle" fill="#dcebff" font-size="12">Sensor B</text>
+
+        <text x="180" y="176" text-anchor="middle" fill="#9fb0c3" font-size="12">يسار: 20cm</text>
+        <text x="430" y="176" text-anchor="middle" fill="#9fb0c3" font-size="12">الوسط: 14cm (نطاق مشترك)</text>
+        <text x="680" y="176" text-anchor="middle" fill="#9fb0c3" font-size="12">يمين: 5cm (قريب من A)</text>
+      </svg>
+
+      <div class="note" id="lockNote">
+        تنبيه: المسافة الرقمية الدقيقة لـ 14cm / 20cm مقفولة لحين مراجعة الدفعات المرفوضة في 14cm_center.
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="stat"><div class="k">المنطقة الحالية</div><div class="v" id="zoneVal">بانتظار نقرة</div></div>
+      <div class="stat"><div class="k">النافذة النظيفة</div><div class="v" id="countVal">0 / 3</div><div class="sub">لا تتعبأ إلا بنقرات حقيقية</div></div>
+      <div class="stat"><div class="k">وسيط log_norm_ratio</div><div class="v" id="medVal">-</div></div>
+      <div class="stat"><div class="k">الثقة</div><div class="v" id="confVal">-</div></div>
+      <div class="stat"><div class="k">آخر نقرة</div><div class="v" id="timeVal">-</div><div class="sub" id="lastIdSub">-</div></div>
+    </div>
+  </div>
+
+  <script>
+    let lastPulse = -1;
+    const labels = {
+      WAITING_FOR_TAP: "بانتظار نقرة حقيقية",
+      COLLECTING_READINGS: "جاري جمع 3 قراءات",
+      "5cm_near_A": "يمين: 5cm (قريب من A)",
+      "14cm_20cm_mid_far": "الوسط/نطاق 14–20cm",
+      far_or_reversed_zone: "يسار / خارج النطاق"
+    };
+
+    function resetZones() {
+      ["zone20", "zone14", "zone5"].forEach(id => document.getElementById(id).setAttribute("fill", "transparent"));
+      document.getElementById("marker").style.display = "none";
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch("./twin_state.json?t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) return;
+        const d = await res.json();
+
+        document.getElementById("modeBadge").textContent = `الوضع: ${d.mode || "-"} (${d.stream_pos || "-"})`;
+        document.getElementById("countersText").textContent =
+          `مستلمة: ${d.total_received ?? 0} | مقبولة: ${d.total_accepted ?? 0} | مرفوضة: ${d.total_rejected ?? 0}`;
+
+        if (!d.last_burst) {
+          document.getElementById("pulseText").textContent = d.reason || "بانتظار أول نقرة...";
+          document.getElementById("pulseDot").className = "dot";
+        } else {
+          if (d.pulse_seq !== lastPulse) {
+            lastPulse = d.pulse_seq;
+            const bar = document.getElementById("pulseBar");
+            bar.classList.remove("flash-ok", "flash-rej");
+            void bar.offsetWidth;
+            bar.classList.add(d.last_burst.accepted ? "flash-ok" : "flash-rej");
+          }
+          document.getElementById("pulseDot").className = "dot " + (d.last_burst.accepted ? "ok" : "rej");
+          document.getElementById("pulseText").textContent = d.last_burst.accepted
+            ? `نقرة #${d.pulse_seq} (${d.last_burst.id}) — مقبولة (corr=${d.last_burst.corr})`
+            : `نقرة #${d.pulse_seq} (${d.last_burst.id}) — مرفوضة (${d.reason})`;
+          document.getElementById("lastIdSub").textContent = d.last_burst.id;
+        }
+
+        document.getElementById("zoneVal").textContent = labels[d.zone] || d.zone;
+        document.getElementById("countVal").textContent = `${d.clean_count ?? 0} / ${d.required_count ?? 3}`;
+        document.getElementById("medVal").textContent = d.median_log_norm_ratio ?? "-";
+        document.getElementById("confVal").textContent = d.confidence != null ? `${Math.round(d.confidence * 100)}%` : "-";
+        document.getElementById("timeVal").textContent = d.timestamp || "-";
+
+        resetZones();
+        const marker = document.getElementById("marker");
+        if (d.zone === "5cm_near_A") {
+          document.getElementById("zone5").setAttribute("fill", "#e5534b");
+          marker.setAttribute("transform", "translate(680, 110)");
+          marker.style.display = "block";
+        } else if (d.zone === "14cm_20cm_mid_far") {
+          document.getElementById("zone14").setAttribute("fill", "#e09f3e");
+          marker.setAttribute("transform", "translate(430, 110)");
+          marker.style.display = "block";
+        } else if (d.zone === "far_or_reversed_zone") {
+          document.getElementById("zone20").setAttribute("fill", "#58a6ff");
+          marker.setAttribute("transform", "translate(180, 110)");
+          marker.style.display = "block";
+        }
+      } catch (_) {}
+    }
+
+    poll();
+    setInterval(poll, 500);
+  </script>
+</body>
+</html>
