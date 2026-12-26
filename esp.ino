@@ -1,192 +1,356 @@
 #include <Arduino.h>
-#include "esp_timer.h"
-#include "driver/adc.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/semphr.h"
-#include <string.h>
+#include <math.h>
+#include "esp_adc/adc_continuous.h"
 
-constexpr adc1_channel_t SENSOR_A_CH = ADC1_CHANNEL_4; // GPIO 32
-constexpr adc1_channel_t SENSOR_B_CH = ADC1_CHANNEL_6; // GPIO 34
+static constexpr adc_channel_t CH_A = ADC_CHANNEL_4; // GPIO 32 (يمين)
+static constexpr adc_channel_t CH_B = ADC_CHANNEL_7; // GPIO 35 (يسار)
 
-constexpr uint32_t SAMPLE_PERIOD_US = 350;      // ~2.857 kHz ثابت
-constexpr size_t   PRE_SAMPLES      = 24;       // عينات قبل التريغر
-constexpr size_t   WINDOW_SAMPLES   = 256;      // حجم النافذة الكاملة في RAM
-constexpr int      TRIGGER_THRESH   = 120;      // عتبة بدء الالتقاط
-constexpr uint32_t COOLDOWN_US      = 150000;   // 150 ms لمنع إعادة التريغر على نفس الذيل
+static constexpr uint32_t SAMPLE_RATE_HZ = 20000;
+static constexpr size_t BURST_PAIRS = 512;
+static constexpr size_t PRE_TRIG_PAIRS = 64;
+static constexpr uint16_t TRIG_THRESH = 250;
+static constexpr uint16_t DC_CAL_PAIRS = 32;
+static constexpr uint32_t QUIET_HOLD_MS = 250;
+static constexpr uint32_t DBG_INTERVAL_MS = 1000;
 
-struct Sample {
-  uint32_t t_us;
+static constexpr bool ENABLE_DBG_PRINT = false;
+static constexpr bool ENABLE_DUMP_PRINT = false;
+
+enum BurstFlags : uint8_t {
+  FLAG_NONE = 0,
+  FLAG_DC_READY = 1 << 0,
+};
+
+struct __attribute__((packed)) BurstHeader {
+  char     magic[4];     // {'P','I','P','E'}
+  uint8_t  loc_cmd;      // '1', '2', '3'
+  uint8_t  flags;        // BurstFlags
+  uint16_t n_pairs;
+  uint32_t sample_rate_hz;
+  uint32_t t0_us;
+  uint32_t dma_drops;
+  uint16_t crc16;
+};
+
+struct __attribute__((packed)) SamplePair {
   uint16_t a;
   uint16_t b;
 };
 
-Sample ringBuf[PRE_SAMPLES];
-size_t ringIdx = 0;
+static adc_continuous_handle_t adc_handle = nullptr;
+static SamplePair ring_buf[BURST_PAIRS];
+static size_t ring_idx = 0;
+static size_t ring_count = 0;
 
-Sample captureBuf[WINDOW_SAMPLES];
-Sample dumpBuf[WINDOW_SAMPLES];
+static char current_loc = '0';
+static volatile uint32_t dma_drops = 0;
+static uint16_t curA = 0;
+static uint16_t curB = 0;
+static bool have_a = false;
+static bool have_b = false;
 
-volatile bool capturing = false;
-volatile bool readyToDump = false;
-volatile bool dumpBusy = false;
-size_t capIdx = 0;
-size_t dumpCount = 0;
-uint32_t lastTriggerUs = 0;
+static float dc_est_a = 0.0f;
+static float dc_est_b = 0.0f;
+static float dc_sum_a = 0.0f;
+static float dc_sum_b = 0.0f;
+static uint16_t dc_n = 0;
+static bool dc_ready = false;
 
-SemaphoreHandle_t sampleSem = nullptr;
-portMUX_TYPE stateMux = portMUX_INITIALIZER_UNLOCKED;
-esp_timer_handle_t sampleTimer = nullptr;
+static uint16_t win_max_devA = 0;
+static uint16_t win_max_devB = 0;
+static uint32_t dma_reads = 0;
+static uint32_t last_out_len = 0;
+static uint32_t last_dbg_ms = 0;
+static uint32_t last_dump_ms = 0;
 
-void IRAM_ATTR onSampleTimer(void* arg) {
-  (void)arg;
-  BaseType_t higherPriorityTaskWoken = pdFALSE;
-  if (sampleSem != nullptr) {
-    xSemaphoreGiveFromISR(sampleSem, &higherPriorityTaskWoken);
-    if (higherPriorityTaskWoken == pdTRUE) {
-      portYIELD_FROM_ISR();
+static uint16_t crc16_ccitt(const uint8_t* data, size_t len) {
+  uint16_t crc = 0xFFFF;
+  for (size_t i = 0; i < len; i++) {
+    crc ^= (uint16_t)data[i] << 8;
+    for (int b = 0; b < 8; b++) {
+      crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
     }
+  }
+  return crc;
+}
+
+static void reset_dc() {
+  dc_ready = false;
+  dc_n = 0;
+  dc_sum_a = 0.0f;
+  dc_sum_b = 0.0f;
+  dc_est_a = 0.0f;
+  dc_est_b = 0.0f;
+  have_a = false;
+  have_b = false;
+}
+
+static void update_dc_pair(uint16_t a, uint16_t b) {
+  if (!dc_ready) {
+    dc_sum_a += (float)a;
+    dc_sum_b += (float)b;
+    dc_n++;
+    if (dc_n >= DC_CAL_PAIRS) {
+      dc_est_a = dc_sum_a / (float)dc_n;
+      dc_est_b = dc_sum_b / (float)dc_n;
+      dc_ready = true;
+    }
+    return;
+  }
+
+  uint16_t devA = (uint16_t)fabsf((float)a - dc_est_a);
+  uint16_t devB = (uint16_t)fabsf((float)b - dc_est_b);
+  if (devA < (TRIG_THRESH / 2) && devB < (TRIG_THRESH / 2)) {
+    const float alpha = 0.002f;
+    dc_est_a = (1.0f - alpha) * dc_est_a + alpha * (float)a;
+    dc_est_b = (1.0f - alpha) * dc_est_b + alpha * (float)b;
   }
 }
 
-void computeAndDumpBurst(const Sample* buf, size_t count) {
-  uint64_t energyA = 0;
-  uint64_t energyB = 0;
-  uint32_t firstA = 0, firstB = 0;
-  bool gotA = false, gotB = false;
-  uint32_t maxGapUs = 0;
-
-  for (size_t i = 0; i < count; i++) {
-    uint32_t a = buf[i].a;
-    uint32_t b = buf[i].b;
-    energyA += (uint64_t)a * a;
-    energyB += (uint64_t)b * b;
-
-    if (!gotA && a > TRIGGER_THRESH) { firstA = buf[i].t_us; gotA = true; }
-    if (!gotB && b > TRIGGER_THRESH) { firstB = buf[i].t_us; gotB = true; }
-
-    if (i > 0) {
-      uint32_t gap = buf[i].t_us - buf[i - 1].t_us;
-      if (gap > maxGapUs) maxGapUs = gap;
-    }
-  }
-
-  double ratio = (energyB > 0) ? ((double)energyA / (double)energyB) : 0.0;
-  int32_t dtFirstUs = (gotA && gotB) ? (int32_t)(firstA - firstB) : 0;
-
-  Serial.printf("STATS,energyA=%llu,energyB=%llu,ratio=%.4f,dt_first_us=%ld,max_gap_us=%u\n",
-                energyA, energyB, ratio, (long)dtFirstUs, maxGapUs);
-
-  for (size_t i = 0; i < count; i++) {
-    Serial.printf("%u,%u,%u\n", buf[i].t_us, buf[i].a, buf[i].b);
-  }
-  Serial.println("END_BURST");
+static void push_ring_pair(uint16_t a, uint16_t b) {
+  ring_buf[ring_idx] = {a, b};
+  ring_idx = (ring_idx + 1) % BURST_PAIRS;
+  if (ring_count < BURST_PAIRS) ring_count++;
 }
 
-void samplerTask(void* pvParameters) {
-  (void)pvParameters;
-  for (;;) {
-    if (xSemaphoreTake(sampleSem, portMAX_DELAY) == pdTRUE) {
-      uint32_t now = (uint32_t)esp_timer_get_time();
+static bool init_adc_dma() {
+  adc_continuous_handle_cfg_t h_cfg = {
+    .max_store_buf_size = 32768,
+    .conv_frame_size = 512,
+  };
 
-      int rawA = adc1_get_raw(SENSOR_A_CH);
-      int rawB = adc1_get_raw(SENSOR_B_CH);
-      uint16_t a = (rawA > 0) ? (uint16_t)rawA : 0;
-      uint16_t b = (rawB > 0) ? (uint16_t)rawB : 0;
+  esp_err_t err = adc_continuous_new_handle(&h_cfg, &adc_handle);
+  if (err != ESP_OK) {
+    Serial.printf("ERR_NEW_HANDLE,%s\n", esp_err_to_name(err));
+    return false;
+  }
 
-      if (!capturing) {
-        ringBuf[ringIdx] = {now, a, b};
-        ringIdx = (ringIdx + 1) % PRE_SAMPLES;
+  adc_digi_pattern_config_t pat[2] = {};
+  pat[0].atten = ADC_ATTEN_DB_11;
+  pat[0].channel = CH_A;
+  pat[0].unit = ADC_UNIT_1;
+  pat[0].bit_width = ADC_BITWIDTH_12;
 
-        bool busy = false;
-        portENTER_CRITICAL(&stateMux);
-        busy = readyToDump || dumpBusy;
-        portEXIT_CRITICAL(&stateMux);
+  pat[1].atten = ADC_ATTEN_DB_11;
+  pat[1].channel = CH_B;
+  pat[1].unit = ADC_UNIT_1;
+  pat[1].bit_width = ADC_BITWIDTH_12;
 
-        if (!busy &&
-            (now - lastTriggerUs > COOLDOWN_US) &&
-            (a > TRIGGER_THRESH || b > TRIGGER_THRESH)) {
-          lastTriggerUs = now;
+  adc_continuous_config_t cfg = {
+    .pattern_num = 2,
+    .adc_pattern = pat,
+    .sample_freq_hz = SAMPLE_RATE_HZ * 2,
+    .conv_mode = ADC_CONV_SINGLE_UNIT_1,
+    .format = ADC_DIGI_OUTPUT_FORMAT_TYPE1,
+  };
 
-          for (size_t i = 0; i < PRE_SAMPLES; i++) {
-            captureBuf[i] = ringBuf[(ringIdx + i) % PRE_SAMPLES];
-          }
-          capIdx = PRE_SAMPLES;
-          capturing = true;
-        }
-      } else {
-        if (capIdx < WINDOW_SAMPLES) {
-          captureBuf[capIdx++] = {now, a, b};
-        }
+  err = adc_continuous_config(adc_handle, &cfg);
+  if (err != ESP_OK) {
+    Serial.printf("ERR_CONFIG,%s\n", esp_err_to_name(err));
+    adc_continuous_deinit(adc_handle);
+    adc_handle = nullptr;
+    return false;
+  }
 
-        if (capIdx >= WINDOW_SAMPLES) {
-          capturing = false;
+  err = adc_continuous_start(adc_handle);
+  if (err != ESP_OK) {
+    Serial.printf("ERR_START,%s\n", esp_err_to_name(err));
+    adc_continuous_deinit(adc_handle);
+    adc_handle = nullptr;
+    return false;
+  }
 
-          bool canCopy = false;
-          portENTER_CRITICAL(&stateMux);
-          canCopy = (!readyToDump && !dumpBusy);
-          portEXIT_CRITICAL(&stateMux);
+  Serial.println("DMA_READY");
+  return true;
+}
 
-          if (canCopy) {
-            memcpy(dumpBuf, captureBuf, sizeof(captureBuf));
-            portENTER_CRITICAL(&stateMux);
-            dumpCount = WINDOW_SAMPLES;
-            readyToDump = true;
-            portEXIT_CRITICAL(&stateMux);
-          }
+static void send_binary_burst(const SamplePair* pairs, uint32_t t0_us) {
+  BurstHeader hdr = {
+    .magic = {'P', 'I', 'P', 'E'},
+    .loc_cmd = (uint8_t)current_loc,
+    .flags = dc_ready ? (uint8_t)FLAG_DC_READY : (uint8_t)FLAG_NONE,
+    .n_pairs = (uint16_t)BURST_PAIRS,
+    .sample_rate_hz = SAMPLE_RATE_HZ,
+    .t0_us = t0_us,
+    .dma_drops = dma_drops,
+    .crc16 = 0,
+  };
+
+  const uint8_t* payload = reinterpret_cast<const uint8_t*>(pairs);
+  const size_t payload_len = BURST_PAIRS * sizeof(SamplePair);
+  hdr.crc16 = crc16_ccitt(payload, payload_len);
+
+  Serial.write(reinterpret_cast<const uint8_t*>(&hdr), sizeof(hdr));
+  Serial.write(payload, payload_len);
+  Serial.flush();
+}
+
+static void process_dma_chunk(
+    const uint8_t* dma_out,
+    uint32_t out_len,
+    bool update_dc,
+    SamplePair* out_pairs,
+    size_t* out_idx,
+    size_t max_pairs,
+    bool* triggered,
+    uint32_t* trig_t0_us
+) {
+  for (uint32_t i = 0; i + sizeof(adc_digi_output_data_t) <= out_len;
+       i += sizeof(adc_digi_output_data_t)) {
+    auto* p = reinterpret_cast<const adc_digi_output_data_t*>(&dma_out[i]);
+    uint16_t ch = p->type1.channel;
+    uint16_t val = p->type1.data;
+
+    if (ch == CH_A) {
+      curA = val;
+      have_a = true;
+    } else if (ch == CH_B) {
+      curB = val;
+      have_b = true;
+    } else {
+      continue;
+    }
+
+    if (have_a && have_b) {
+      SamplePair pair{curA, curB};
+      push_ring_pair(curA, curB);
+      if (update_dc) {
+        update_dc_pair(curA, curB);
+      }
+
+      if (out_pairs != nullptr && out_idx != nullptr && *out_idx < max_pairs) {
+        out_pairs[(*out_idx)++] = pair;
+      }
+
+      if (dc_ready && triggered != nullptr && !(*triggered)) {
+        uint16_t devA = (uint16_t)fabsf((float)curA - dc_est_a);
+        uint16_t devB = (uint16_t)fabsf((float)curB - dc_est_b);
+        if (devA > win_max_devA) win_max_devA = devA;
+        if (devB > win_max_devB) win_max_devB = devB;
+        if (devA >= TRIG_THRESH || devB >= TRIG_THRESH) {
+          *triggered = true;
+          if (trig_t0_us != nullptr) *trig_t0_us = micros();
         }
       }
+
+      // استهلاك الزوج بعد تسجيله للحفاظ على محاذاة القناتين
+      have_a = false;
+      have_b = false;
+    }
+  }
+}
+
+static void capture_and_send_burst(uint32_t trig_t0_us) {
+  static SamplePair burst_out[BURST_PAIRS];
+  size_t pre_avail = (ring_count < PRE_TRIG_PAIRS) ? ring_count : PRE_TRIG_PAIRS;
+  size_t idx = 0;
+
+  for (size_t i = 0; i < pre_avail; i++) {
+    size_t pos = (ring_idx + BURST_PAIRS - pre_avail + i) % BURST_PAIRS;
+    burst_out[idx++] = ring_buf[pos];
+  }
+
+  uint8_t dma_out[1024];
+  uint32_t out_len = 0;
+  uint32_t start_wait = millis();
+
+  while (idx < BURST_PAIRS && (millis() - start_wait) < 1000) {
+    esp_err_t err = adc_continuous_read(adc_handle, dma_out, sizeof(dma_out), &out_len, 20);
+    if (err == ESP_ERR_TIMEOUT) continue;
+    if (err != ESP_OK) {
+      dma_drops++;
+      continue;
+    }
+    dma_reads++;
+    last_out_len = out_len;
+
+    process_dma_chunk(dma_out, out_len, false, burst_out, &idx, BURST_PAIRS, nullptr, nullptr);
+  }
+
+  while (idx < BURST_PAIRS) {
+    burst_out[idx++] = {curA, curB};
+  }
+
+  send_binary_burst(burst_out, trig_t0_us);
+
+  uint32_t hold_end = millis() + QUIET_HOLD_MS;
+  while (millis() < hold_end) {
+    uint32_t h_len = 0;
+    if (adc_continuous_read(adc_handle, dma_out, sizeof(dma_out), &h_len, 10) == ESP_OK && h_len > 0) {
+      dma_reads++;
+      last_out_len = h_len;
+      process_dma_chunk(dma_out, h_len, true, nullptr, nullptr, 0, nullptr, nullptr);
     }
   }
 }
 
 void setup() {
+  Serial.setTxBufferSize(32768);
   Serial.begin(921600);
-  delay(200);
+  delay(300);
+  Serial.println("BOOT");
+  reset_dc();
 
-  adc1_config_width(ADC_WIDTH_BIT_12);
-  adc1_config_channel_atten(SENSOR_A_CH, ADC_ATTEN_DB_11);
-  adc1_config_channel_atten(SENSOR_B_CH, ADC_ATTEN_DB_11);
-
-  sampleSem = xSemaphoreCreateCounting(16, 0);
-
-  xTaskCreatePinnedToCore(
-      samplerTask,
-      "adc_sampler_task",
-      4096,
-      nullptr,
-      configMAX_PRIORITIES - 2,
-      nullptr,
-      1
-  );
-
-  esp_timer_create_args_t args = {};
-  args.callback = &onSampleTimer;
-  args.name = "adc_tick";
-  esp_timer_create(&args, &sampleTimer);
-  esp_timer_start_periodic(sampleTimer, SAMPLE_PERIOD_US);
+  if (!init_adc_dma()) {
+    Serial.println("DMA_INIT_FAILED");
+    while (true) delay(1000);
+  }
 }
 
 void loop() {
-  bool hasDump = false;
-  size_t count = 0;
-
-  portENTER_CRITICAL(&stateMux);
-  if (readyToDump && !dumpBusy) {
-    dumpBusy = true;
-    hasDump = true;
-    count = dumpCount;
-  }
-  portEXIT_CRITICAL(&stateMux);
-
-  if (hasDump) {
-    computeAndDumpBurst(dumpBuf, count);
-
-    portENTER_CRITICAL(&stateMux);
-    readyToDump = false;
-    dumpBusy = false;
-    portEXIT_CRITICAL(&stateMux);
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    if (c == '1' || c == '2' || c == '3') {
+      current_loc = c;
+      Serial.printf("LOC_SET,%c\n", current_loc);
+    } else if (c == 'z' || c == 'Z') {
+      reset_dc();
+      Serial.printf("DC_RESET,target=%u\n", DC_CAL_PAIRS);
+    }
   }
 
-  vTaskDelay(pdMS_TO_TICKS(1));
+  static bool logged_dma_err = false;
+  uint8_t dma_out[1024];
+  uint32_t out_len = 0;
+  esp_err_t err = adc_continuous_read(adc_handle, dma_out, sizeof(dma_out), &out_len, 20);
+
+  if (err == ESP_ERR_TIMEOUT) {
+    // لا يوجد إطار جاهز بعد
+  } else if (err != ESP_OK) {
+    dma_drops++;
+    if (!logged_dma_err) {
+      logged_dma_err = true;
+      Serial.printf("ERR_DMA_READ,%s\n", esp_err_to_name(err));
+    }
+  } else if (out_len > 0) {
+    dma_reads++;
+    last_out_len = out_len;
+
+    if (ENABLE_DUMP_PRINT && out_len >= 16 && (millis() - last_dump_ms >= 1000)) {
+      last_dump_ms = millis();
+      auto* r = reinterpret_cast<const uint32_t*>(dma_out);
+      Serial.printf("DUMP,w0=0x%08lX,w1=0x%08lX,w2=0x%08lX,w3=0x%08lX\n",
+                    (unsigned long)r[0], (unsigned long)r[1],
+                    (unsigned long)r[2], (unsigned long)r[3]);
+    }
+
+    bool triggered = false;
+    uint32_t trig_t0_us = micros();
+    process_dma_chunk(dma_out, out_len, true, nullptr, nullptr, 0, &triggered, &trig_t0_us);
+
+    if (triggered && dc_ready) {
+      capture_and_send_burst(trig_t0_us);
+    }
+  }
+
+  if (ENABLE_DBG_PRINT && (millis() - last_dbg_ms >= DBG_INTERVAL_MS)) {
+    last_dbg_ms = millis();
+    Serial.printf("DBG,ready=%u,n=%u,reads=%lu,drops=%lu,out=%lu,maxDevA=%u,maxDevB=%u,dcA=%.1f,dcB=%.1f\n",
+                  dc_ready ? 1u : 0u, dc_n,
+                  (unsigned long)dma_reads, (unsigned long)dma_drops,
+                  (unsigned long)last_out_len, win_max_devA, win_max_devB,
+                  dc_est_a, dc_est_b);
+    win_max_devA = 0;
+    win_max_devB = 0;
+  }
 }
