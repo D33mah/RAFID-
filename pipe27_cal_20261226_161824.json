@@ -1,0 +1,53 @@
+{
+  "span_cm": 27.0,
+  "calibration": {
+    "g_b_to_a": 0.5,
+    "gain_db": -6.020599913279624,
+    "ref_count": 20
+  },
+  "best": {
+    "feature_mode": "energy_cal_ratio_only",
+    "model": "LogReg_C2.0_bal",
+    "loocv_acc": 1.0,
+    "loocv_macro_f1": 1.0,
+    "rskf_mean_acc": 1.0,
+    "rskf_std_acc": 0.0
+  },
+  "classes": [
+    "center",
+    "near_A_right",
+    "near_B_left"
+  ],
+  "top_separability": [
+    {
+      "feature_mode": "energy_cal_ratio_only",
+      "n_features": 3,
+      "fisher_sb_sw": 23.417138816870455
+    },
+    {
+      "feature_mode": "energy_cal_sym",
+      "n_features": 6,
+      "fisher_sb_sw": 8.061897093481301
+    },
+    {
+      "feature_mode": "all_fused",
+      "n_features": 9,
+      "fisher_sb_sw": 2.7597767272542755
+    },
+    {
+      "feature_mode": "early_onset_energy",
+      "n_features": 5,
+      "fisher_sb_sw": 2.3560852488091824
+    },
+    {
+      "feature_mode": "onset_time_hybrid",
+      "n_features": 6,
+      "fisher_sb_sw": 0.6199155397240381
+    },
+    {
+      "feature_mode": "time_only_diag",
+      "n_features": 3,
+      "fisher_sb_sw": 0.09323455307538643
+    }
+  ]
+}
