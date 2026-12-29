@@ -182,26 +182,9 @@ RAFID aims to reduce the time needed to investigate suspicious events, support t
 
 The next feasibility stage will estimate node hardware and installation costs, maintenance and calibration requirements, power and communication needs, and a water-utility pilot business model. Expected water and cost savings will be calculated using explicitly stated assumptions and evaluated against measured pilot performance.
 
-## 11. Roadmap
-
-### Before the hackathon demonstration
-
-- Validate the complete ESP32 → USB → analysis → JSON → dashboard workflow.
-- Record an end-to-end demo and retain recorded replay as a clearly labelled fallback.
-- Test independent vibration events and document misclassifications and limitations.
-- Finalize the as-built architecture diagram, hardware bill of materials, feasibility study, and pitch deck.
-
-### Beyond the hackathon
-
-- Validate against actual controlled leaks and non-leak disturbances across different pressures, distances and HDPE configurations.
-- Evaluate dynamic pressure sensing, sensor synchronization, and practical TDOA localization.
-- Test wireless connectivity, data reliability, energy use, and field-scale deployment.
-- Develop persistent event storage and production-grade security appropriate to a utility pilot.
-
-## 12. Project Team
+## 11. Project Team
 
 - [D33mah](https://github.com/D33mah)
-- [aishaabdullh1169-crypto](https://github.com/aishaabdullh1169-crypto)
 - [norah-135](https://github.com/norah-135)
 
 **RAFID | رافد — Smart Sensing for Continuous Monitoring and Water Efficiency**
