@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>RAFID | رافد — Local Digital Twin</title>
+
+    <link rel="stylesheet" href="/static/style.css?v=20261230-2">
+</head>
+
+<body>
+
+    <!-- Main Header -->
+
+    <header class="top">
+
+        <div class="brand">
+
+            <strong dir="ltr">RAFID <span>| رافد</span></strong>
+
+            <small>
+                Smart Sensing for Continuous
+                Monitoring and Water Efficiency
+            </small>
+
+        </div>
+
+        <div class="top-controls">
+
+            <span class="badge green">
+                ● LOCAL PROTOTYPE
+            </span>
+
+            <label class="sr" for="source">
+                Data source
+            </label>
+
+            <select id="source">
+
+                <option value="recorded_replay">
+                    Recorded lab replay
+                </option>
+
+                <option value="live">
+                    Live USB sensing
+                </option>
+
+                <option value="simulation">
+                    Field simulation
+                </option>
+
+            </select>
+
+            <span id="linkStatus" class="badge">
+                ● Connecting
+            </span>
+
+        </div>
+
+    </header>
+
+    <!-- Main Layout -->
+
+    <div class="layout">
+
+        <!-- Sidebar -->
+
+        <aside>
+
+            <div class="navlabel">
+                MONITORING
+            </div>
+
+            <nav id="nav"></nav>
+
+            <div class="side-foot">
+
+                <div class="navlabel">
+                    DATA SOURCES
+                </div>
+
+                <p class="cyan">
+                    ● Live USB / ESP32
+                </p>
+
+                <p class="green">
+                    ● Recorded lab data
+                </p>
+
+                <p class="amber">
+                    ● Field simulation
+                </p>
+
+                <hr>
+
+                <p id="hardware">
+                    Hardware: not connected
+                </p>
+
+                <p>Local only · v2.0</p>
+
+            </div>
+
+        </aside>
+
+        <!-- Dashboard Content -->
+
+        <main>
+
+            <div class="heading">
+
+                <div>
+
+                    <h1 id="title">
+                        Network overview
+                    </h1>
+
+                    <p id="subtitle">
+                        Water infrastructure monitoring /
+                        controlled lab prototype
+                    </p>
+
+                </div>
+
+                <span id="sourceBadge"
+                      class="badge green">
+
+                    RECORDED LAB REPLAY
+
+                </span>
+
+            </div>
+
+            <!-- Status Notifications -->
+
+            <div id="notice"
+                 role="status"
+                 hidden>
+            </div>
+
+            <!-- Interactive Controls -->
+
+            <div id="controls"
+                 class="toolbar">
+            </div>
+
+            <!-- Dynamic Dashboard -->
+
+            <section id="content"></section>
+
+            <!-- Footer -->
+
+            <footer>
+
+                RAFID | Functional prototype •
+                Controlled vibration classification •
+                Real-world leak detection and location
+                accuracy not established.
+
+            </footer>
+
+        </main>
+
+    </div>
+
+    <!-- JavaScript Integration -->
+
+    <script src="/static/app.js?v=20261230-2"></script>
+
+</body>
+
+</html>
