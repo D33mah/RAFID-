@@ -30,3 +30,161 @@ flowchart LR
     J --> A["Local FastAPI server"]
     A -->|"REST + WebSocket"| D["Dashboard + digital twin"]
     F["Illustrative field simulation"] --> A
+```
+
+| Layer | Current implementation |
+| :--- | :--- |
+| Physical & sensing | HDPE laboratory test span; two acoustic channels, 27 cm apart |
+| Edge acquisition | ESP32 firmware, dual-channel ADC with DMA, DC calibration, event triggering, buffered samples and CRC-16 |
+| Communication & integration | Binary serial frame decoder and JSON event mapping; USB live path implemented in software, end-to-end test pending |
+| Signal processing & intelligence | Python filtering, onset/timing and calibrated energy feature analysis, and `SVC_RBF_cal` zone classification (`onset_time_hybrid`) |
+| Application & digital twin | Local FastAPI REST/WebSocket service; browser dashboard with replay, live-input option and clearly labelled field simulation |
+
+### Proposed field architecture
+
+Future work includes dynamic pressure instrumentation, distributed fixed sensor nodes, synchronized clocks (e.g., GNSS/PPS or TCXO where appropriate), wireless communication such as LoRaWAN, and remote ingestion (e.g., MQTT). These choices require validation for underground HDPE installations, connectivity, power, cost and timing. They are not part of the validated local deployment.
+
+## 4. Physical Prototype and Signal Processing
+
+- Channel A (right): GPIO 32; Channel B (left): GPIO 35.
+- Nominal sampling rate: 20 kHz per channel; 512 sample pairs per captured event; 64 pre-trigger pairs configured.
+- Event-triggered acquisition with DC-baseline calibration, binary framing and CRC-16 payload integrity checking.
+- Test-span length: 27 cm between the two sensors.
+- Three classification zones: `near_A_right`, `center`, `near_B_left`.
+- Signal analysis evaluates onset-timing and calibrated energy features (`onset_time_hybrid`, 6 features) for zone classification rather than a physical distance estimate.
+
+Time Difference of Arrival (TDOA) is considered for future localization once acoustic velocity, synchronization and signal quality are independently established. For an ideal straight span of length $L$ and uniform propagation velocity $v$, with $\Delta t = t_B - t_A$, the position measured from sensor B is $(L + v\Delta t)/2$. This physical model is not the current validated localization method.
+
+## 5. Laboratory Results
+
+The experimental dataset contains 60 controlled vibration events (20 per zone). The active benchmark compares feature configurations and classifiers.
+
+| Metric | Recorded laboratory result |
+| :--- | :--- |
+| Selected model | Calibrated RBF SVM (`SVC_RBF_cal`) |
+| Selected feature mode | `onset_time_hybrid` (6 features) |
+| Leave-one-out cross-validation accuracy | 90.0% |
+| Leave-one-out macro F1 | 0.900 |
+| Repeated stratified cross-validation mean accuracy | 88.3% ± 10.0% |
+| Fisher separability, selected features (`onset_time_hybrid`) | 0.643 |
+| Fisher separability, energy-ratio features (`energy_cal_ratio_only`) | 0.757 |
+| Fisher separability, timing-only baseline (`time_only_diag`) | 0.587 |
+
+These figures are internal cross-validation results for the provided controlled dataset. They do not establish independent generalization, real-leak detection accuracy, physical localization error, field reliability, or false-alarm performance. Further testing with independent sessions and actual controlled water leaks is required.
+
+See `Results.xlsx` and `Data.xlsx`.
+
+## 6. RAFID Local Monitoring Platform
+
+The application layer is a locally hosted functional prototype, not a deployed commercial platform. It processes recorded laboratory samples and displays event-level predictions, signals, source status, and a digital representation of the pipeline.
+
+### Data sources
+
+| Mode | Meaning | Status |
+| :--- | :--- | :--- |
+| Recorded lab replay | Original samples from the controlled experiment, replayed through the analysis engine | Local dashboard demonstrated |
+| Live USB / ESP32 | Acquisition from the serial port using the existing binary protocol | Software path implemented; physical end-to-end dashboard test pending |
+| Field simulation | Illustrative larger pipeline-network scenario | Simulated only; not field measurements |
+
+### Application views
+
+- **Overview:** network status, recent vibration events and source indicators.
+- **Digital Twin:** 2D/isometric representation of the actual 27 cm test span; displays predicted zones. An illustrative network is available in simulation mode.
+- **Signal Analysis:** dual-channel waveforms, spectral and correlation analysis.
+- **AI Intelligence:** predicted zone, class score, selected model (`SVC_RBF_cal` / `onset_time_hybrid`) and laboratory evaluation metrics.
+- **Sensor Nodes:** channel and connection information.
+- **Alerts & Events:** vibration-event review and source-labelled event history.
+- **Analytics & Reports:** session and laboratory result summaries.
+- **Maintenance:** prototype inspection and review workflow.
+- **Settings:** data-source selection and local connection settings.
+
+The dashboard does not treat model class scores as proof of leakage. Location markers indicate relative zones, not validated centimeter-level locations. Simulated topology and recorded samples are clearly distinguished.
+
+### Platform integration
+
+The Python engine transforms acquired or replayed samples into structured JSON, including source metadata, acquisition and integrity indicators, signal features, prediction, and review alerts. The payload explicitly distinguishes event classification from leak confirmation (e.g., `leak_confirmed: false`); unavailable physical measurements must remain `null` rather than be invented.
+
+The backend serves the dashboard locally and updates it over REST and WebSocket:
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `GET /api/health` | Server and model readiness |
+| `GET /api/model` | Model report |
+| `GET /api/state` | Current dashboard state |
+| `GET /api/recordings` | Recorded event index |
+| `POST /api/mode` | Select data source |
+| `POST /api/replay/{index}` | Replay a recorded event |
+| `/ws` | WebSocket updates |
+| `/docs` | Interactive API documentation |
+
+## 7. Repository Structure
+
+```text
+RAFID-/
+├── README.md          # Project documentation
+├── RAFID_Demo.zip      # Packaged local platform demo
+├── firmware.ino        # ESP32 acquisition firmware
+├── impact_locator.py   # Laboratory analysis / localization application
+├── Data.xlsx           # Recorded laboratory data
+└── Results.xlsx        # Experiment results
+```
+
+The local platform source developed by the team includes:
+
+```text
+RAFID/
+├── data/
+│   ├── Data.xlsx
+│   └── Results.xlsx
+├── static/
+│   ├── index.html
+│   ├── style.css
+│   └── app.js
+├── rafid_engine.py
+├── integration.py
+├── server.py
+└── requirements.txt
+```
+
+## 8. Run the Local Demo (Windows)
+
+1. Download `RAFID_Demo.zip` and extract it.
+2. Install Python 3.12 if not already installed.
+3. Open PowerShell in the extracted folder containing `server.py`.
+4. If the package includes `START_RAFID.bat`, run it; otherwise execute:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe server.py
+```
+
+1. Open `http://127.0.0.1:8000`.
+2. Select **Recorded lab replay**, choose a recorded event and select **Replay event**. Hardware is not required for replay or simulation.
+3. To check the backend, open `http://127.0.0.1:8000/api/health`.
+4. Stop the server with `Ctrl+C` in the terminal when finished.
+
+First-time dependency installation requires internet access. The platform is intended for local use only; it is not configured as a secure public service.
+
+## 9. Technology Stack
+
+- **Hardware:** ESP32, piezoelectric acoustic sensors, HDPE laboratory test span.
+- **Embedded:** Arduino/C++, ESP32 ADC continuous DMA.
+- **Processing & ML:** Python, NumPy, SciPy, pandas, scikit-learn.
+- **Integration:** PySerial, structured JSON, FastAPI, Uvicorn, REST, WebSocket.
+- **Frontend:** HTML, CSS, JavaScript; local digital-twin visualization.
+
+## 10. Expected Impact and Feasibility
+
+RAFID aims to reduce the time needed to investigate suspicious events, support targeted inspection, and ultimately reduce avoidable water loss and excavation costs. These are intended benefits, not measured savings.
+
+The next feasibility stage will estimate node hardware and installation costs, maintenance and calibration requirements, power and communication needs, and a water-utility pilot business model. Expected water and cost savings will be calculated using explicitly stated assumptions and evaluated against measured pilot performance.
+
+## 11. Project Team
+
+- D33mah
+- norah-135
+
+---
+
+**RAFID | رافد — Smart Sensing for Continuous Monitoring and Water Efficiency**
