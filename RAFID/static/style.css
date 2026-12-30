@@ -1,0 +1,906 @@
+/* =========================================
+   RAFID | رافد
+   Industrial Futuristic Dark UI
+   ========================================= */
+
+
+/* 01 - Global Design Tokens */
+
+:root {
+    color-scheme: dark;
+
+    --bg: #07151f;
+    --nav: #091e2a;
+    --panel: #0b2432;
+    --deep: #081c28;
+    --border: #214352;
+
+    --cyan: #37d9f2;
+    --muted: #8da9b8;
+    --text: #e4f3f7;
+
+    --green: #3bd4ae;
+    --red: #ff6379;
+    --amber: #f7be66;
+
+    font-family: Inter, 'Segoe UI', Arial, sans-serif;
+    font-size: 14px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+}
+
+
+/* 02 - Top Navigation Bar */
+
+.top {
+    height: 76px;
+    background: #0a202c;
+    border-bottom: 1px solid var(--border);
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 12px 25px;
+    gap: 16px;
+
+    position: sticky;
+    top: 0;
+    z-index: 5;
+}
+
+
+/* Original RAFID Text Branding */
+
+.brand strong {
+    display: block;
+    color: var(--cyan);
+    font-size: 26px;
+    letter-spacing: 0.6px;
+}
+
+.brand small {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.top-controls,
+.toolbar,
+.actions,
+.legend {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+
+/* 03 - Main Layout */
+
+.layout {
+    display: grid;
+    grid-template-columns: 205px minmax(0, 1fr);
+    min-height: calc(100vh - 76px);
+}
+
+
+/* 04 - Sidebar */
+
+aside {
+    position: sticky;
+    top: 76px;
+
+    height: calc(100vh - 76px);
+    background: var(--nav);
+
+    padding: 22px 12px;
+
+    display: flex;
+    flex-direction: column;
+}
+
+.navlabel {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.6px;
+    margin: 4px 8px 12px;
+}
+
+nav {
+    display: grid;
+    gap: 5px;
+}
+
+nav button {
+    text-align: left;
+    background: transparent;
+    border: none;
+    border-left: 3px solid transparent;
+
+    color: var(--muted);
+    padding: 12px 10px;
+
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+nav button.active {
+    background: #123948;
+    color: var(--cyan);
+    border-left-color: var(--cyan);
+}
+
+nav button:hover {
+    background: #12303d;
+}
+
+.side-foot {
+    margin-top: auto;
+
+    border-top: 1px solid var(--border);
+    padding: 16px 8px 0;
+
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+.side-foot .navlabel {
+    margin-left: 0;
+}
+
+.side-foot p {
+    margin: 10px 0;
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+}
+
+
+/* 05 - Main Content Area */
+
+main {
+    padding: 24px 22px 12px;
+
+    min-width: 0;
+    max-width: 2000px;
+    width: 100%;
+
+    margin: auto;
+    align-self: start;
+}
+
+.heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+h1,
+h2,
+h3,
+p {
+    margin: 0;
+}
+
+h1 {
+    font-size: 29px;
+    letter-spacing: -0.5px;
+    font-weight: 650;
+}
+
+h2 {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+h3 {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.heading p,
+.sub,
+.muted {
+    color: var(--muted);
+}
+
+.heading p,
+.sub {
+    font-size: 12px;
+    margin-top: 5px;
+}
+
+
+/* 06 - Status Indicators */
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+
+    padding: 5px 9px;
+
+    border: 1px solid var(--border);
+    background: var(--deep);
+    border-radius: 4px;
+
+    font-size: 10px;
+    letter-spacing: 0.35px;
+    white-space: nowrap;
+
+    color: var(--muted);
+}
+
+.green {
+    color: var(--green) !important;
+}
+
+.cyan {
+    color: var(--cyan) !important;
+}
+
+.amber {
+    color: var(--amber) !important;
+}
+
+.red {
+    color: var(--red) !important;
+}
+
+
+/* 07 - Buttons and Controls */
+
+.toolbar {
+    padding: 9px 12px;
+
+    background: var(--deep);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+
+    margin-bottom: 14px;
+
+    font-size: 12px;
+    color: var(--muted);
+
+    min-height: 42px;
+}
+
+button,
+select,
+input {
+    font: inherit;
+
+    border: 1px solid var(--border);
+    border-radius: 4px;
+
+    color: var(--text);
+    background: #0b2533;
+
+    padding: 8px 11px;
+    max-width: 100%;
+}
+
+button {
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+button:hover,
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+    border-color: var(--cyan);
+    outline: none;
+}
+
+button.primary,
+button.on {
+    background: #134653;
+    color: var(--cyan);
+    border-color: #2c7684;
+}
+
+button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+select {
+    color: var(--cyan);
+}
+
+input {
+    width: 110px;
+}
+
+#notice {
+    margin-bottom: 12px;
+
+    border: 1px solid #a86b45;
+    color: var(--amber);
+
+    padding: 10px;
+    border-radius: 5px;
+
+    background: #322619;
+}
+
+
+/* 08 - Dashboard KPI Cards */
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.panel,
+.stat {
+    background: var(--panel);
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    padding: 16px;
+    min-width: 0;
+}
+
+.stat {
+    position: relative;
+    min-height: 104px;
+}
+
+.stat::before {
+    content: "";
+
+    position: absolute;
+    left: 0;
+    top: 12px;
+
+    height: 34px;
+    width: 2px;
+
+    background: var(--cyan);
+}
+
+.stat .label {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.stat strong {
+    display: block;
+
+    color: var(--cyan);
+    font-size: 32px;
+    letter-spacing: -0.5px;
+
+    margin: 6px 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.stat small {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+
+/* 09 - Dashboard Grid */
+
+.row-main {
+    display: grid;
+
+    grid-template-columns:
+        minmax(0, 2.35fr)
+        minmax(280px, 1fr);
+
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.row-bottom {
+    display: grid;
+
+    grid-template-columns:
+        minmax(0, 1.5fr)
+        minmax(0, 1fr)
+        minmax(210px, 0.68fr);
+
+    gap: 14px;
+}
+
+.panel-head {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+
+/* 10 - Digital Twin Visualization */
+
+.twin-stage {
+    position: relative;
+
+    background: radial-gradient(
+        ellipse at center,
+        #102f3c,
+        #081c28 75%
+    );
+
+    border: 1px solid var(--border);
+    border-radius: 5px;
+
+    overflow: hidden;
+    min-height: 320px;
+}
+
+.twin-stage canvas {
+    width: 100%;
+    height: 340px;
+
+    display: block;
+    touch-action: none;
+
+    cursor: grab;
+}
+
+.twin-stage canvas:active {
+    cursor: grabbing;
+}
+
+.twin-controls {
+    position: absolute;
+
+    right: 9px;
+    top: 9px;
+
+    display: flex;
+    gap: 5px;
+}
+
+.twin-controls button {
+    font-size: 12px;
+    padding: 6px 8px;
+}
+
+.stage-label {
+    position: absolute;
+
+    top: 13px;
+    left: 13px;
+
+    font-size: 10px;
+    letter-spacing: 0.8px;
+
+    color: var(--muted);
+    pointer-events: none;
+}
+
+.stage-note {
+    position: absolute;
+
+    bottom: 10px;
+    left: 13px;
+
+    font-size: 10px;
+    color: var(--muted);
+
+    pointer-events: none;
+}
+
+.legend {
+    font-size: 11px;
+    color: var(--muted);
+
+    margin-top: 13px;
+    gap: 16px;
+}
+
+.dot {
+    display: inline-block;
+
+    width: 8px;
+    height: 8px;
+
+    background: currentColor;
+    border-radius: 50%;
+
+    margin-right: 5px;
+}
+
+
+/* 11 - Event Details and Alerts */
+
+.event-name {
+    font-size: 22px;
+    line-height: 1.2;
+
+    margin: 14px 0 5px;
+}
+
+.kv {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+
+    gap: 12px;
+
+    border-bottom: 1px solid var(--border);
+    padding: 9px 0;
+
+    font-size: 12px;
+}
+
+.kv span:first-child {
+    color: var(--muted);
+}
+
+.kv span:last-child {
+    overflow-wrap: anywhere;
+}
+
+.actionbox {
+    background: var(--deep);
+
+    border: 1px solid var(--border);
+
+    padding: 12px;
+    margin-top: 14px;
+
+    border-radius: 5px;
+
+    font-size: 12px;
+    line-height: 1.5;
+
+    color: var(--muted);
+}
+
+.actionbox strong {
+    display: block;
+    color: var(--amber);
+    margin-bottom: 4px;
+}
+
+
+/* 12 - Acoustic Signal Visualization */
+
+.wave {
+    width: 100%;
+    height: 145px;
+
+    display: block;
+
+    background: var(--deep);
+
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+
+/* 13 - AI Model Performance */
+
+.model-metric {
+    font-size: 42px;
+    font-weight: 700;
+    line-height: 1.1;
+
+    color: var(--green);
+    font-variant-numeric: tabular-nums;
+}
+
+.model-head {
+    display: flex;
+    align-items: center;
+
+    gap: 18px;
+    margin: 17px 0;
+}
+
+.model-head small {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+
+/* 14 - AI Classification Scores */
+
+.prob {
+    margin: 13px 0;
+}
+
+.probtop {
+    display: flex;
+    justify-content: space-between;
+
+    font-size: 12px;
+    margin-bottom: 5px;
+}
+
+.track {
+    height: 5px;
+
+    background: #163b49;
+    border-radius: 6px;
+
+    overflow: hidden;
+}
+
+.track i {
+    display: block;
+    height: 100%;
+
+    background: var(--cyan);
+}
+
+
+/* 15 - Tables and Event History */
+
+.table-wrap {
+    overflow: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+
+    text-align: left;
+    font-size: 12px;
+}
+
+th,
+td {
+    padding: 12px 10px;
+
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+th {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+td {
+    color: var(--text);
+}
+
+
+/* 16 - Alternative Page Layouts */
+
+.wide {
+    margin-bottom: 14px;
+}
+
+.twocol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+
+    gap: 14px;
+}
+
+.empty {
+    padding: 30px 10px;
+
+    color: var(--muted);
+    text-align: center;
+}
+
+.note {
+    font-size: 12px;
+    color: var(--muted);
+
+    line-height: 1.6;
+    margin: 12px 0;
+}
+
+.large-wave .wave {
+    height: 300px;
+}
+
+.large-twin canvas {
+    height: 520px;
+}
+
+
+/* 17 - JSON Payload Viewer */
+
+.json {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    max-height: 400px;
+    overflow: auto;
+
+    background: var(--deep);
+
+    padding: 15px;
+
+    border: 1px solid var(--border);
+
+    font-size: 11px;
+}
+
+
+/* 18 - Accessibility */
+
+.sr {
+    position: absolute;
+
+    width: 1px;
+    height: 1px;
+
+    overflow: hidden;
+
+    clip-path: inset(50%);
+}
+
+
+/* 19 - Footer */
+
+footer {
+    font-size: 10px;
+    color: var(--muted);
+
+    margin: 16px 0 2px;
+}
+
+
+/* 20 - Responsive Design */
+
+@media (max-width: 1250px) {
+
+    .row-bottom {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .row-bottom > .panel:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .row-main {
+        grid-template-columns:
+            minmax(0, 1.65fr)
+            minmax(260px, 1fr);
+    }
+
+    .layout {
+        grid-template-columns:
+            180px minmax(0, 1fr);
+    }
+}
+
+
+@media (max-width: 850px) {
+
+    .top {
+        position: static;
+        height: auto;
+        flex-wrap: wrap;
+    }
+
+    .layout {
+        display: block;
+    }
+
+    aside {
+        position: static;
+        height: auto;
+        padding: 8px;
+    }
+
+    nav {
+        display: flex;
+        overflow: auto;
+    }
+
+    nav button {
+        white-space: nowrap;
+    }
+
+    .side-foot,
+    aside > .navlabel {
+        display: none;
+    }
+
+    main {
+        padding: 16px;
+    }
+
+    .stats {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .row-main,
+    .row-bottom,
+    .twocol {
+        grid-template-columns: 1fr;
+    }
+
+    .heading {
+        align-items: start;
+    }
+
+    .twin-stage canvas {
+        height: 300px;
+    }
+
+    .large-twin canvas {
+        height: 400px;
+    }
+}
+
+
+/* 21 - Language Settings */
+
+.language-settings {
+    margin-bottom: 14px;
+}
+
+.language-settings select {
+    min-width: 160px;
+}
+
+
+/* 22 - Arabic RTL Support */
+
+html[dir="rtl"] {
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+}
+
+html[dir="rtl"] nav button {
+    text-align: right;
+    border-left: 0;
+    border-right: 3px solid transparent;
+}
+
+html[dir="rtl"] nav button.active {
+    border-right-color: var(--cyan);
+}
+
+html[dir="rtl"] .stat::before {
+    left: auto;
+    right: 0;
+}
+
+html[dir="rtl"] table {
+    text-align: right;
+}
+
+html[dir="rtl"] .dot {
+    margin-right: 0;
+    margin-left: 5px;
+}
+
+html[dir="rtl"] .side-foot .navlabel {
+    margin-left: 8px;
+    margin-right: 0;
+}
+
+html[dir="rtl"] canvas,
+html[dir="rtl"] #port,
+html[dir="rtl"] #uiLanguage {
+    direction: ltr;
+}
+
+html[dir="rtl"] .stage-label,
+html[dir="rtl"] .stage-note {
+    letter-spacing: 0;
+}
