@@ -184,6 +184,7 @@ The next feasibility stage will estimate node hardware and installation costs, m
 
 - D33mah
 - norah-135
+- Ghaliamajid
 
 ---
 
